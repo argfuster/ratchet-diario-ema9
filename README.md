@@ -95,3 +95,4 @@ se validaron en el backtest.
 - `/resume` — reanuda la operativa normal.
 - `/balance` — saldo USDT disponible.
 
+# ratchet-diario-ema9
