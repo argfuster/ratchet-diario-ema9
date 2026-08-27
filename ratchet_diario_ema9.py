@@ -74,8 +74,6 @@ def estado_default():
         "esperando_cambio_regimen": False,
         "direccion_bloqueada": None,  # direccion que quedo bloqueada tras el ultimo SL, hasta que el regimen cambie
         "paused": False,        # si True, no abre posiciones nuevas (pero sigue protegiendo una posicion ya abierta)
-        "listo_para_operar": False,   # False en el arranque -- espera a la primera medianoche UTC antes de operar
-        "dia_de_arranque": None,
     }
 
 def cargar_estado():
@@ -276,20 +274,6 @@ def ciclo():
 
     hoy = dia_actual_utc()
 
-    # --- Espera inicial: no operar hasta la primera medianoche UTC despues del arranque ---
-    if not estado.get("listo_para_operar", False):
-        if estado.get("dia_de_arranque") is None:
-            estado["dia_de_arranque"] = hoy
-            guardar_estado(estado)
-            log.info(f"Bot recien iniciado -- esperando a la proxima medianoche UTC antes de operar (hoy: {hoy})")
-            return
-        if hoy != estado["dia_de_arranque"]:
-            estado["listo_para_operar"] = True
-            guardar_estado(estado)
-            log.info("Primera medianoche UTC alcanzada -- el bot ya puede operar normalmente.")
-        else:
-            return  # todavia el mismo dia del arranque, seguir esperando
-
     if estado.get("paused"):
         log.info("Bot pausado -- no se abren posiciones nuevas (una posicion ya abierta se sigue protegiendo).")
         # igual se deja seguir el flujo normal si hay una posicion abierta, para no dejarla sin SL
@@ -430,9 +414,6 @@ def iniciar_telegram_bot():
     async def cmd_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
         with estado_lock:
             snap = dict(estado)
-        if not snap.get("listo_para_operar", False):
-            await update.message.reply_text("⏳ Esperando la primera medianoche UTC desde el arranque antes de operar.")
-            return
         if snap["position"] is None:
             if snap["esperando_cambio_regimen"]:
                 await update.message.reply_text(
