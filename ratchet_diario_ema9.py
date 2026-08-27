@@ -318,7 +318,7 @@ def ciclo():
             return
 
         entry_price = entry_price_real(SYMBOL) if not DRY_RUN else precio_actual
-        sl_natural = entry_price - SL_FRACTION * rango_previo if regimen == 1 else entry_price + SL_FRACTION * rango_previo
+        sl_natural = vela_actual["open"] - SL_FRACTION * rango_previo if regimen == 1 else vela_actual["open"] + SL_FRACTION * rango_previo
 
         qty = abs(posicion_abierta(SYMBOL)) if not DRY_RUN else float(orden["executedQty"])
         try:
@@ -344,8 +344,8 @@ def ciclo():
     # --- Caso 2: posicion abierta -- ratchet diario ---
     if nuevo_dia:
         sl_natural_hoy = (
-            estado["entry_price"] - SL_FRACTION * rango_previo if estado["position"] == "LONG"
-            else estado["entry_price"] + SL_FRACTION * rango_previo
+            vela_actual["open"] - SL_FRACTION * rango_previo if estado["position"] == "LONG"
+            else vela_actual["open"] + SL_FRACTION * rango_previo
         )
         sl_anterior = estado["sl_price"]
         sl_nuevo = max(sl_natural_hoy, sl_anterior) if estado["position"] == "LONG" else min(sl_natural_hoy, sl_anterior)
