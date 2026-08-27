@@ -1,0 +1,5 @@
+.env
+ratchet_diario_state.json
+*.log
+__pycache__/
+*.pyc
