@@ -401,7 +401,8 @@ def iniciar_telegram_bot():
             f"EMA{EMA_SPAN} diario, SL={SL_FRACTION*100:.0f}% del rango anterior, {LEVERAGE}x\n"
             f"Modo: {'🧪 DRY RUN' if DRY_RUN else '💰 CUENTA REAL'}\n\n"
             f"/status - posicion actual\n"
-            f"/close - cerrar posicion manualmente\n"
+            f"/close - cerrar posicion (espera cambio de régimen para reabrir, como un SL real)\n"
+            f"/reset - borrón y cuenta nueva (sin esperar cambio de régimen -- uso puntual)\n"
             f"/pause - pausar (no abrir nuevas)\n"
             f"/resume - reanudar\n"
             f"/balance - saldo USDT\n"
@@ -453,13 +454,43 @@ def iniciar_telegram_bot():
             await update.message.reply_text(f"⚠️ Error al cerrar: {e}")
             return
         with estado_lock:
+            estado["esperando_cambio_regimen"] = True
+            estado["direccion_bloqueada"] = estado["position"]
+            estado["position"] = None
+            estado["entry_price"] = None
+            estado["sl_price"] = None
+            guardar_estado(estado)
+        await update.message.reply_text(
+            "✋ Posición cerrada manualmente. El bot esperará a que el régimen (EMA9) cambie de signo "
+            "antes de volver a operar -- igual que si el SL se hubiera tocado."
+        )
+
+    async def cmd_reset(update: Update, context: ContextTypes.DEFAULT_TYPE):
+        """Deja el estado completamente en blanco -- sin posicion y SIN bloqueo de
+        reentrada, listo para abrir fresco en el proximo ciclo segun el regimen
+        actual. Pensado para reiniciar tras pruebas (ej. pasar de DRY_RUN a cuenta
+        real), NO para uso rutinario -- para eso usar /close, que preserva la
+        espera de cambio de regimen como un stop real."""
+        with estado_lock:
+            snap = dict(estado)
+        if snap["position"] is not None:
+            try:
+                cerrar_posicion_mercado(SYMBOL, snap["position"])
+                cancelar_sl_existente(SYMBOL)
+            except Exception as e:
+                await update.message.reply_text(f"⚠️ Error al cerrar antes de resetear: {e}")
+                return
+        with estado_lock:
             estado["position"] = None
             estado["entry_price"] = None
             estado["sl_price"] = None
             estado["esperando_cambio_regimen"] = False
             estado["direccion_bloqueada"] = None
             guardar_estado(estado)
-        await update.message.reply_text("✋ Posición cerrada manualmente. El bot esperará la próxima señal de régimen.")
+        await update.message.reply_text(
+            "🔄 Estado reseteado por completo. El bot va a abrir una posición fresca "
+            "en el próximo ciclo, según el régimen actual (sin esperar ningún cambio)."
+        )
 
     async def cmd_pause(update: Update, context: ContextTypes.DEFAULT_TYPE):
         with estado_lock:
@@ -485,6 +516,7 @@ def iniciar_telegram_bot():
     app.add_handler(CommandHandler("help", cmd_help))
     app.add_handler(CommandHandler("status", cmd_status))
     app.add_handler(CommandHandler("close", cmd_close))
+    app.add_handler(CommandHandler("reset", cmd_reset))
     app.add_handler(CommandHandler("pause", cmd_pause))
     app.add_handler(CommandHandler("resume", cmd_resume))
     app.add_handler(CommandHandler("balance", cmd_balance))
